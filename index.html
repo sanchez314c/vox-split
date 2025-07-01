@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src https://fonts.googleapis.com https://fonts.gstatic.com">
+  <title>VoxSplit - Speaker Isolation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-container">
+
+    <!-- ── Drag Handle ── -->
+    <div class="drag-handle"></div>
+
+    <!-- ── Title Bar ── -->
+    <div class="title-bar">
+      <img src="icon-titlebar.png" class="app-icon" alt="" draggable="false">
+      <span class="app-name">VoxSplit</span>
+      <span class="app-tagline">Speaker Isolation</span>
+      <div class="spacer"></div>
+      <div class="title-bar-controls">
+        <div class="title-bar-actions">
+          <button class="title-bar-action" id="about-btn" title="About">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          </button>
+        </div>
+        <div class="title-bar-window-controls">
+          <button class="window-ctrl-btn" id="window-minimize-btn" title="Minimize">&#x2500;</button>
+          <button class="window-ctrl-btn" id="window-maximize-btn" title="Maximize">&#x25A1;</button>
+          <button class="window-ctrl-btn window-close-btn" id="window-close-btn" title="Close">&#x2715;</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Step Indicator Bar ── -->
+    <div class="step-indicator-bar">
+      <span id="stepText">Step 1 of 4</span>
+    </div>
+
+    <!-- ── Main Content ── -->
+    <main class="content">
+
+      <!-- Step 1: File Selection -->
+      <section id="step1" class="step active">
+        <div class="step-card hero-card">
+          <h2>Select Audio Source</h2>
+          <p class="subtitle">Choose a local file or paste a YouTube URL</p>
+
+          <div class="source-toggle">
+            <button id="btnLocal" class="toggle-btn active">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              Local File
+            </button>
+            <button id="btnYoutube" class="toggle-btn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              YouTube URL
+            </button>
+          </div>
+
+          <!-- Local File Input -->
+          <div id="localInput" class="input-section">
+            <label>Audio File</label>
+            <div class="file-input">
+              <input type="text" id="filePath" placeholder="Click Browse to select an audio file..." readonly>
+              <button id="browseFileBtn" class="btn btn-secondary">Browse</button>
+            </div>
+          </div>
+
+          <!-- YouTube URL Input -->
+          <div id="youtubeInput" class="input-section hidden">
+            <label>YouTube URL</label>
+            <input type="text" id="youtubeUrl" placeholder="https://www.youtube.com/watch?v=...">
+            <p class="hint">Requires yt-dlp and ffmpeg installed on your system</p>
+          </div>
+
+          <!-- Speaker Count -->
+          <div class="input-section">
+            <label>Number of Speakers</label>
+            <div class="speaker-select">
+              <select id="numSpeakers">
+                <option value="2" selected>2 speakers</option>
+                <option value="3">3 speakers</option>
+                <option value="4">4 speakers</option>
+                <option value="5">5 speakers</option>
+                <option value="6">6 speakers</option>
+                <option value="7">7 speakers</option>
+                <option value="8">8 speakers</option>
+                <option value="9">9 speakers</option>
+                <option value="10">10 speakers</option>
+              </select>
+              <p class="hint">How many different speakers are in the audio?</p>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button id="nextBtn" class="btn btn-primary">Next <span class="btn-arrow">&#x2192;</span></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 2: Processing -->
+      <section id="step2" class="step">
+        <div class="step-card processing-card">
+          <h2>Analyzing Audio</h2>
+          <p class="subtitle" id="processStatus">Preparing...</p>
+
+          <div class="progress-container">
+            <div class="progress-bar">
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div class="progress-text" id="progressText">Starting diarization...</div>
+          </div>
+
+          <div class="spinner-wrap">
+            <div class="spinner"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 3: Speaker Selection -->
+      <section id="step3" class="step">
+        <div class="step-card">
+          <h2 id="speakerTitle">Found Speakers</h2>
+          <p class="subtitle">Select speakers to extract or extract all</p>
+
+          <div class="speaker-list" id="speakerList">
+            <!-- Speakers populated by renderer.js -->
+          </div>
+
+          <div class="input-section">
+            <label>Output Folder</label>
+            <div class="file-input">
+              <input type="text" id="outputDir" placeholder="Select output folder...">
+              <button id="browseOutputBtn" class="btn btn-secondary">Browse</button>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button id="backBtn" class="btn btn-secondary"><span class="btn-arrow">&#x2190;</span> Back</button>
+            <button id="extractSelectedBtn" class="btn btn-primary">Extract Selected</button>
+            <button id="extractAllBtn" class="btn btn-success">Extract All</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 4: Complete -->
+      <section id="step4" class="step">
+        <div class="step-card hero-card">
+          <div class="complete-icon">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+          <h2 id="completeTitle">Extraction Complete!</h2>
+
+          <div class="output-files" id="outputFiles">
+            <!-- Output files populated by renderer.js -->
+          </div>
+
+          <p class="summary" id="completeSummary"></p>
+
+          <div class="actions">
+            <button id="openFolderBtn" class="btn btn-secondary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              Open Folder
+            </button>
+            <button id="startOverBtn" class="btn btn-primary">Extract Another</button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ── Status Bar ── -->
+    <div class="status-bar">
+      <div class="status-left">
+        <div class="status-indicator" id="statusBarIndicator"></div>
+        <span id="statusBarText">Status: Ready</span>
+        <span class="status-pipe">|</span>
+        <span id="statusBarItems">0 speakers</span>
+      </div>
+      <div class="status-right">
+        <span class="app-version">v1.0.0</span>
+      </div>
+    </div>
+
+    <!-- ── About Modal ── -->
+    <div class="about-overlay" id="aboutOverlay">
+      <div class="about-modal">
+        <button class="about-close-btn" id="aboutCloseBtn">&#x2715;</button>
+        <img src="icon-titlebar.png" class="about-app-icon" alt="VoxSplit">
+        <h2 class="about-app-name">VoxSplit</h2>
+        <div class="about-version">v1.0.0</div>
+        <div class="about-desc">Speaker Isolation Tool — Extract individual speakers from audio recordings</div>
+        <div class="about-license">MIT License | Jason Paul Michaels</div>
+        <a class="about-github-badge" href="#" id="aboutGithubLink">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          GitHub
+        </a>
+        <div class="about-email">software@jasonpaulmichaels.co</div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

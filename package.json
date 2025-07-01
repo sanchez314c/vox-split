@@ -1,0 +1,71 @@
+{
+  "name": "vox-split",
+  "version": "1.0.0",
+  "description": "Speaker Isolation Tool - Extract individual speakers from audio",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron . --no-sandbox",
+    "dev": "electron . --no-sandbox --enable-logging",
+    "build": "electron-builder --linux",
+    "build:deb": "electron-builder --linux deb",
+    "build:appimage": "electron-builder --linux AppImage"
+  },
+  "keywords": [
+    "audio",
+    "speaker",
+    "diarization",
+    "isolation"
+  ],
+  "author": "J. Michaels <sanchez314c@github>",
+  "license": "MIT",
+  "homepage": "https://github.com/sanchez314c/vox-split",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sanchez314c/vox-split.git"
+  },
+  "devDependencies": {
+    "electron": "^41.2.0",
+    "electron-builder": "^26.8.1"
+  },
+  "build": {
+    "npmRebuild": false,
+    "appId": "com.voxsplit.app",
+    "productName": "VoxSplit",
+    "publish": null,
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "AudioVideo",
+      "icon": "icon.png"
+    },
+    "extraResources": [
+      {
+        "from": "python",
+        "to": "python"
+      }
+    ],
+    "asarUnpack": [
+      "python/**"
+    ],
+    "files": [
+      "**/*",
+      "!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}",
+      "!**/node_modules/*/{test,__tests__,tests,powered-test,example,examples}",
+      "!**/node_modules/*.d.ts",
+      "!**/node_modules/.bin",
+      "!**/*.{iml,o,hprof,orig,pyc,pyo,rbc,swp,csproj,sln,xproj}",
+      "!.editorconfig",
+      "!**/._*",
+      "!**/{.DS_Store,.git,.hg,.svn,CVS,RCS,SCCS,.gitignore,.gitattributes}",
+      "!**/{__pycache__,thumbs.db,.flowconfig,.idea,.vs,.nyc_output}",
+      "!**/{appveyor.yml,.travis.yml,circle.yml}",
+      "!**/{npm-debug.log,yarn.lock,.yarn-integrity,.yarn-metadata.json}",
+      "!**/.venv/**",
+      "!**/venv/**",
+      "!**/__pycache__/**",
+      "!**/*.backup.*",
+      "!**/archive/**"
+    ]
+  }
+}

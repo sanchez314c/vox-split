@@ -1,0 +1,25 @@
+# VoxSplit Python Dependencies
+# Install via: pip install -r requirements.txt
+# Recommended: conda create -p .venv python=3.10 -y && conda activate ./.venv
+
+# Speaker Diarization
+simple-diarizer>=0.0.5
+
+# Audio Processing
+soundfile>=0.12.0
+numpy>=1.24.0
+
+# YouTube Download
+yt-dlp>=2023.10.0
+
+# Machine Learning Framework
+torch>=2.0.0
+torchaudio>=2.0.0
+
+# Optional: Specific versions used in development
+# simple-diarizer==0.0.5
+# soundfile==0.12.1
+# numpy==1.26.4
+# yt-dlp==2024.1.0
+# torch==2.2.0
+# torchaudio==2.2.0
