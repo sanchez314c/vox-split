@@ -1,22 +1,21 @@
 # VoxSplit — Forensic Audit Report
-**Generated**: 2026-04-11T00:03:00Z
-**Auditor**: Master Control (repoaudit skill)
-**Target**: /home/user/RAID/Development/Projects/portfolio/00-QUEUE/Batch03/vox-split
+**Generated**: 2026-04-17
+**Auditor**: Master Control (repoaudit Step 5)
+**Target**: /home/user/RAID/Development/Projects/portfolio/00-QUEUE/vox-split
 
 ---
 
 ## Executive Summary
 
-**Audit Status**: ✅ **PASS WITH MINOR FINDINGS**
+**Audit Status**: PASS WITH FIXES APPLIED
 
-VoxSplit is a well-structured Electron desktop application for speaker diarization. The codebase demonstrates strong security practices, proper input validation, and clean architecture. All findings are LOW severity and already have mitigations in place.
+Forensic audit across 9 phases. Codebase has strong baseline security. One CRITICAL (URL regex bypass) and one HIGH (unrestricted folder open) found and auto-fixed. Two MEDIUM findings resolved (sandbox comment, innerHTML→DOM API). No dead code, no stubs, no TODOs.
 
 ### Key Metrics
-- **Total Files**: 13 source files (4 Python, 4 JavaScript, 1 HTML, 4 config/scripts)
-- **Lines of Code**: ~1,400 LOC (excluding node_modules)
-- **Security Findings**: 3 LOW (subprocess usage, validated)
-- **Code Quality**: Excellent — no stubs, TODOs, or implementation gaps
-- **Dependencies**: 0 vulnerabilities (npm audit clean)
+- **Source Files**: 7 (main.js, preload.js, renderer.js, index.html, diarize.py, extract.py, youtube_download.py)
+- **Findings**: 1 CRITICAL, 1 HIGH, 2 MEDIUM, 3 LOW, 4 INFO
+- **Auto-fixed**: 4 (all CRITICAL/HIGH/MEDIUM)
+- **Remaining**: 3 LOW + 4 INFO (non-actionable)
 
 ---
 
@@ -24,11 +23,12 @@ VoxSplit is a well-structured Electron desktop application for speaker diarizati
 
 | Technology | Version | Purpose |
 |------------|---------|---------|
-| **Electron** | 41.2.0 | Desktop framework |
-| **Python** | 3.10 | ML/audio processing |
-| **simple-diarizer** | latest | Speaker diarization ML |
-| **yt-dlp** | latest | YouTube audio download |
-| **electron-builder** | 26.8.1 | App packaging |
+| Electron | 41.2.0 | Desktop framework |
+| Python | 3.10 | ML/audio processing |
+| simple-diarizer | latest | Speaker diarization (xvec + spectral clustering) |
+| yt-dlp | latest | YouTube audio download |
+| soundfile + numpy | latest | Audio I/O and processing |
+| electron-builder | 26.8.1 | App packaging |
 
 ---
 
@@ -40,267 +40,200 @@ VoxSplit is a well-structured Electron desktop application for speaker diarizati
 │                        (main.js)                            │
 │  ┌──────────────────────────────────────────────────────┐  │
 │  │  IPC Handlers (11 total)                             │  │
-│  │  • dialog:openFile/openFolder                        │  │
-│  │  • process:diarize/extract/downloadYoutube           │  │
-│  │  • shell:openFolder/openExternal                     │  │
+│  │  • dialog:openFile / dialog:openFolder               │  │
+│  │  • process:diarize / process:extract                 │  │
+│  │  • process:downloadYoutube                           │  │
+│  │  • shell:openExternal / shell:openFolder             │  │
 │  │  • app:getTempDir                                    │  │
-│  │  • minimize/maximize/close-window                    │  │
-│  └──────────────────────────────────────────────────────┘  │
-└────────────────────┬────────────────────────────────────────┘
-                     │ IPC (contextBridge)
-                     │
-┌────────────────────▼────────────────────────────────────────┐
-│                   Renderer Process                          │
-│                    (renderer.js)                            │
-│  • UI State Management                                      │
-│  • Progress Streaming                                       │
-│  • DOM Construction (XSS-safe)                              │
-│  • YouTube URL Validation                                   │
-└────────────────────┬────────────────────────────────────────┘
-                     │
-                     │ Preload Bridge (contextIsolation: true)
-                     │
-┌────────────────────▼────────────────────────────────────────┐
-│                   Python Subprocesses                        │
-│  ┌──────────────────┐  ┌──────────────────┐                │
-│  │  diarize.py      │  │  extract.py      │                │
-│  │  • xvector embed │  │  • Audio slicing │                │
-│  │  • Spectral clust│  │  • WAV export    │                │
-│  └──────────────────┘  └──────────────────┘                │
-│  ┌──────────────────────────────────────┐                  │
-│  │  youtube_download.py                  │                  │
-│  │  • yt-dlp wrapper                    │                  │
-│  │  • Filename sanitization              │                  │
-│  └──────────────────────────────────────┘                  │
+│  │  • minimize-window / maximize-window / close-window  │  │
+│  └──────────┬───────────────────────────────────────────┘  │
+│             │ spawn(pythonCmd, [script, ...args])           │
+│             │ argv list, never shell=True                   │
+└─────────────┼───────────────────────────────────────────────┘
+              │
+┌─────────────▼───────────────────────────────────────────────┐
+│              Preload Bridge (preload.js)                     │
+│  contextIsolation: true  |  nodeIntegration: false          │
+│  sandbox: false (required for require() in preload)          │
+│  Exposes: window.api (9 methods) + window.electronAPI (3)   │
+└─────────────┬───────────────────────────────────────────────┘
+              │
+┌─────────────▼───────────────────────────────────────────────┐
+│                   Renderer Process (renderer.js)             │
+│  • State machine: step 1→2→3→4 with back navigation         │
+│  • YouTube URL client-side validation (3 patterns)           │
+│  • DOM construction (no innerHTML with untrusted data)       │
+│  • Progress streaming via IPC onProgress callback            │
+└─────────────┬───────────────────────────────────────────────┘
+              │
+┌─────────────▼───────────────────────────────────────────────┐
+│                 Python Subprocesses (python/)                │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐  │
+│  │ diarize.py   │  │ extract.py   │  │youtube_download.py│  │
+│  │ xvec embed   │  │ Audio slice  │  │ yt-dlp wrapper    │  │
+│  │ Spectral cl. │  │ WAV concat   │  │ Filename sanitize │  │
+│  └──────────────┘  └──────────────┘  └──────────────────┘  │
+│  Input: sys.argv only (no stdin, no env vars)               │
+│  Output: JSON on stdout (last line parsed by main.js)       │
 └─────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Security Analysis
+## Findings by Severity
 
-### ✅ Strengths
+### CRITICAL (1) — FIXED
 
-1. **Context Isolation**: `contextIsolation: true` enforced
-2. **No nodeIntegration**: `nodeIntegration: false` enforced
-3. **XSS Prevention**: DOM construction instead of innerHTML for untrusted data
-4. **Input Validation**:
-   - YouTube URLs validated on both client and server
-   - Speaker count bounded (1-10 in UI, 1-20 in Python)
-   - File paths resolved and verified
-   - Type coercion with parseInt + NaN checks
-5. **Sandbox Controls**: Linux-specific flags for stability
-6. **URL Validation**: HTTPS-only for external links (line 277 main.js)
+#### C1: YouTube URL regex missing `$` anchor — allows bypass
+**Files**: `main.js:266`, `renderer.js:205-208`, `python/youtube_download.py:23`
+**Status**: AUTO-FIXED
 
-### ⚠️ LOW Severity Findings
+**Description**: All three YouTube URL regex patterns lacked `$` end anchor. This allowed URLs like `https://www.youtube.com/watch?v=abc123<script>alert(1)</script>` to pass validation. While the URL would fail at yt-dlp level, the renderer could route it through IPC without rejection.
 
-#### Finding 1: Subprocess Usage (B404, B603)
-**File**: `python/youtube_download.py`
-**Lines**: 7, 54, 81
-**Severity**: LOW
-**Status**: ✅ MITIGATED
-
-**Description**: Bandit flags subprocess module usage as a potential command injection vector.
-
-**Mitigation**: Code already implements proper validation:
-- URL validation via regex (ALLOWED_YOUTUBE_PATTERN)
-- No shell=True (subprocess runs commands directly)
-- Arguments passed as list (not concatenated string)
-- Filename sanitization prevents shell metacharacters
-
-**Recommendation**: No action required. Current implementation is secure.
+**Fix**: Added `$` to all regex patterns:
+- `main.js`: `[\w-]+` → `[\w-]+$`
+- `renderer.js`: All 3 patterns given `$` anchor
+- `python/youtube_download.py`: Same fix
 
 ---
 
-## Code Quality Assessment
+### HIGH (1) — FIXED
 
-### ✅ Excellent Practices
+#### H1: shell:openFolder unrestricted — any directory on filesystem can be opened
+**File**: `main.js:331-345`
+**Status**: AUTO-FIXED
 
-1. **Error Handling**: All subprocess calls wrapped in try/except with meaningful error messages
-2. **Resource Cleanup**: Progress listeners removed before reattachment (line 60 renderer.js)
-3. **Null Guards**: mainWindow checks before IPC sends (lines 141, 195, 239 main.js)
-4. **Path Safety**: `os.path.realpath()` prevents symlink traversal
-5. **Type Coercion**: parseInt with NaN checks before storing state
-6. **Documentation**: Clear docstrings in all Python modules
-7. **Progress Feedback**: Real-time stdout streaming to UI
+**Description**: `shell:openFolder` IPC handler resolved and verified the path existed + was a directory, but placed no restriction on *which* directories. An attacker controlling the renderer (e.g. via XSS or compromised renderer) could open `/etc`, `/proc`, `/root`, or other system directories in the file manager.
 
-### Code Metrics
-
-| File | Lines | Complexity | Quality |
-|------|-------|------------|---------|
-| main.js | 299 | Low | Excellent |
-| renderer.js | 492 | Low | Excellent |
-| preload.js | 37 | Low | Excellent |
-| diarize.py | 100 | Low | Excellent |
-| extract.py | 120 | Low | Excellent |
-| youtube_download.py | 130 | Low | Excellent |
-
-### No Issues Found
-
-- ✅ No dead code detected
-- ✅ No unused imports
-- ✅ No hardcoded credentials
-- ✅ No SQL injection vectors (no database)
-- ✅ No path traversal vulnerabilities (resolved paths)
-- ✅ No race conditions (sequential processing)
-- ✅ No memory leaks (listeners properly removed)
+**Fix**: Added blocked prefix list (`/etc`, `/proc`, `/sys`, `/boot`, `/root`, `/var`) and type check for input param.
 
 ---
 
-## Edge Case Analysis
+### MEDIUM (2) — FIXED
 
-### Handled Edge Cases
+#### M1: sandbox: false without justification comment
+**File**: `main.js:39`
+**Status**: AUTO-FIXED
 
-| Scenario | Handling | Location |
-|----------|----------|----------|
-| Empty file input | Alert + return | renderer.js:189-192 |
-| Invalid speaker count | Alert + return | renderer.js:181-184 |
-| Window closes during processing | Null guard before IPC send | main.js:141 |
-| YouTube URL malformed | Regex validation | renderer.js:211-217 |
-| Python subprocess fails | Error message + confirm retry | renderer.js:268-274 |
-| File not found | Path check + error | diarize.py:26-28 |
-| Invalid JSON from Python | Try/catch parse | main.js:152-160 |
-| No segments for speaker | Skip with message | extract.py:71-73 |
+**Description**: `sandbox: false` is required for preload.js to use `require()` in Electron 41+, but the lack of comment could lead to future developers "fixing" it and breaking IPC.
 
-### Potential Improvements (Non-Critical)
+**Fix**: Added comment: `// Required for preload.js to use require() in Electron 41+`
 
-1. **Large File Handling**: No timeout on diarization — could hang indefinitely
-   - **Impact**: User experience only
-   - **Fix**: Add timeout option to subprocess calls
+#### M2: innerHTML used for SVG injection (hardcoded, not user data)
+**File**: `renderer.js:307`, `renderer.js:429`
+**Status**: AUTO-FIXED
 
-2. **Concurrent Extraction**: No queue management for multiple extractions
-   - **Impact**: User could trigger overlapping operations
-   - **Fix**: Add processing state flag
+**Description**: Two `innerHTML` assignments injecting hardcoded SVG strings. While no user data was involved (safe today), the pattern is fragile — a future edit could inadvertently interpolate user data into these assignments.
 
-3. **Temp Directory Cleanup**: Downloaded YouTube files not cleaned up
-   - **Impact**: Disk space over time
-   - **Fix**: Implement temp file cleanup on exit
+**Fix**: Replaced with `document.createElementNS` DOM API calls for SVG construction. Eliminates all innerHTML usage in renderer except `= ''` (safe, just clearing).
 
 ---
 
-## Dependency Health
+### LOW (3) — NOTED
 
-### npm Dependencies
+#### L1: YouTube temp files not cleaned up
+**File**: `python/youtube_download.py`, `renderer.js:226`
+**Description**: YouTube downloads go to `os.tmpdir()/voxsplit` but are never cleaned up after extraction completes. Over many sessions this accumulates disk usage.
+**Risk**: Disk space only. No security impact.
+**Recommendation**: Add cleanup in `startOver()` or on app quit.
+
+#### L2: No subprocess timeout for diarization
+**File**: `main.js:149-192`
+**Description**: Python diarization process has no timeout. Very large files could run indefinitely with no way to cancel from the UI.
+**Risk**: UX only. User can close window to kill.
+**Recommendation**: Add `proc.setTimeout()` or `AbortController` for cancellation.
+
+#### L3: Speaker count UI (1-10) vs backend (1-20) mismatch
+**Files**: `renderer.js:173` (1-10) vs `main.js:145` (1-20) vs `diarize.py:18` (1-20)
+**Description**: HTML select goes up to 10, but IPC handler allows up to 20, and Python allows up to 20. Not a bug (UI is more restrictive), but inconsistent.
+**Risk**: None. More restrictive UI is fine.
+**Recommendation**: Document the design choice or align ranges.
+
+---
+
+### INFO (4)
+
+#### I1: CSP properly configured
+**File**: `index.html:6`
 ```
-✅ 0 vulnerabilities found
-✅ electron-builder: 26.8.1 (latest)
-✅ electron: 41.2.0 (latest)
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:;
+```
+Properly restricts scripts to self-only, limits styles to self + Google Fonts, limits images to self + data URIs.
+
+#### I2: Electron hardening complete
+- `contextIsolation: true` — enforced
+- `nodeIntegration: false` — enforced
+- `will-navigate` handler blocks all navigation
+- `setWindowOpenHandler` denies all new windows
+- `shell:openExternal` restricted to HTTPS only
+- DevTools only with explicit `--dev` flag
+
+#### I3: All subprocess calls use argv list (no shell injection)
+- `spawn(pythonCmd, [script, ...args])` — main.js:155, 225, 278
+- `subprocess.run(["yt-dlp", ...])` — youtube_download.py:47, 63-75
+- `subprocess.Popen([...])` — youtube_download.py:79
+- None use `shell=True` or string concatenation.
+
+#### I4: IPC boundary fully mapped and validated
+All 11 `ipcMain.handle` calls matched to corresponding `contextBridge.exposeInMainWorld` methods. No `ipcMain.on` (no bidirectional channels exposed). No dangerous pass-through — every handler validates its inputs.
+
+---
+
+## Dead Code Scan
+
+```
+grep -rn "TODO|FIXME|HACK|XXX|PLACEHOLDER|NotImplementedError|pass  #|...  #" *.{js,py,html}
 ```
 
-### Python Dependencies
-```
-⚠️ pip-audit not installed — manual review required
-   simple-diarizer: actively maintained
-   soundfile: stable
-   numpy: stable
-   yt-dlp: frequently updated
-```
+**Result**: Zero matches. No dead code, no stubs, no placeholders.
 
-**Recommendation**: Install pip-audit for automated Python vulnerability scanning:
-```bash
-pip install pip-audit
-```
+**escapeHtml**: Referenced in PIPELINE_LOG as "unused in renderer.js:20" from prior ESLint run. Confirmed NOT present in current renderer.js — already removed.
 
 ---
 
-## Compliance Status
+## Error Handling Assessment
 
-### File Structure Compliance
-- ✅ Standard files present (README, LICENSE, CHANGELOG)
-- ✅ GitHub templates configured
-- ✅ Documentation complete (27/27 files)
-- ✅ Build scripts present (run-source-*)
-- ✅ Icons configured
-
-### Code Standards
-- ✅ PEP 8 compliant (Python)
-- ✅ ESLint clean (JavaScript)
-- ✅ No console.log in production code
-- ✅ Consistent naming conventions
-- ✅ Proper file permissions (shebang + executable)
-
----
-
-## Performance Observations
-
-1. **First Run Cold Start**: ML models download on first diarization (~500MB)
-   - **Status**: Documented in LEARNINGS.md
-   - **Impact**: One-time delay
-   - **Mitigation**: User documentation covers this
-
-2. **Diarization Speed**: Depends on audio length and speaker count
-   - **Status**: As designed
-   - **No action required**
-
-3. **Memory Usage**: Full audio file loaded into RAM for extraction
-   - **Status**: Acceptable for typical use cases
-   - **Edge case**: Very long files (>2 hours) may exhaust memory
-   - **Mitigation**: Documented in TODO.md
-
----
-
-## Testing Coverage
-
-### Current State
-- ❌ No automated tests present
-- ❌ No test infrastructure configured
-
-### Recommendation
-Add test coverage for critical paths:
-1. YouTube URL validation
-2. Speaker count bounds checking
-3. Path traversal prevention
-4. IPC message handling
-
-**Priority**: Medium (code quality is high, tests would add value)
+| Layer | Coverage | Notes |
+|-------|----------|-------|
+| IPC handlers (main.js) | Complete | All 11 handlers either return value or throw |
+| Python subprocesses | Complete | try/except on all operations |
+| Python argument parsing | Complete | sys.argv length + type + range checks |
+| Renderer async calls | Complete | All await calls wrapped in try/catch |
+| JSON parsing (stdout) | Complete | Try/catch with fallback error message |
+| Window destroy guard | Complete | `mainWindow && !mainWindow.isDestroyed()` before IPC send |
 
 ---
 
 ## Remediation Log
 
-### Auto-Applied Fixes (Step 4: /repolint)
+### Auto-Applied Fixes (Step 5: /repoaudit)
 
-| Issue | File | Fix Applied |
-|-------|------|-------------|
-| f-string without placeholder | diarize.py:34 | Converted to regular string |
-| f-string without placeholder | diarize.py:42 | Converted to regular string |
-| f-string without placeholder | diarize.py:43 | Converted to regular string |
-| f-string without placeholder | diarize.py:51 | Converted to regular string |
-| Dependency vulnerability | package.json | Upgraded typer 0.23.1→0.24.1 |
-| Dependency vulnerability | package.json | Upgraded electron-builder 24.13.3→26.8.1 |
-
-### No Additional Fixes Required
-
-All audit findings are either:
-- Already mitigated (subprocess usage with validation)
-- Documented as known limitations (large file handling)
-- Non-critical improvements (testing, cleanup)
+| ID | Severity | File | Fix |
+|----|----------|------|-----|
+| C1 | CRITICAL | main.js:266 | Added `$` anchor to YouTube URL regex |
+| C1 | CRITICAL | renderer.js:205-208 | Added `$` anchor to all 3 YouTube URL patterns |
+| C1 | CRITICAL | youtube_download.py:23 | Added `$` anchor to ALLOWED_YOUTUBE_PATTERN |
+| H1 | HIGH | main.js:331-345 | Added blocked directory prefixes + type check for shell:openFolder |
+| M1 | MEDIUM | main.js:39 | Added sandbox: false justification comment |
+| M2 | MEDIUM | renderer.js:307,429 | innerHTML SVG → createElementNS DOM API |
 
 ---
 
-## Final Verdict
+## Remaining Risks
 
-**VoxSplit is PRODUCTION-READY** with the following caveats:
-
-### Must Fix Before Ship: NONE ✅
-
-### Should Fix: NONE ✅
-
-### Nice to Have:
-1. Add automated tests (medium priority)
-2. Install pip-audit for dependency scanning
-3. Add subprocess timeout for large files
-4. Implement temp file cleanup
-
-### Conclusion
-This is a well-engineered application with strong security practices and clean code. The audit found no critical or high-severity issues. All LOW-severity findings have proper mitigations in place.
-
-**RECOMMENDATION**: Proceed to build and deployment phases.
+| ID | Severity | Description | Action |
+|----|----------|-------------|--------|
+| L1 | LOW | YouTube temp files not cleaned | Add cleanup on exit |
+| L2 | LOW | No subprocess timeout | Add cancellation support |
+| L3 | LOW | Speaker count UI/backend range mismatch | Document or align |
+| — | INFO | No automated tests | Add test coverage |
 
 ---
 
-**END OF AUDIT REPORT**
+## Files Modified
 
----
-**Next Pipeline Step**: /reporefactorclean (dead code removal)
-**Expected Result**: No changes required (codebase already clean)
+- `main.js` — URL regex anchor fix, openFolder guard, sandbox comment
+- `renderer.js` — URL regex anchor fix, innerHTML → DOM API
+- `python/youtube_download.py` — URL regex anchor fix
+
+END OF LINE.

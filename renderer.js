@@ -15,14 +15,6 @@ let state = {
   outputFiles: []
 };
 
-// ── Security: DOM text sanitizer ──
-// Prevents XSS when inserting untrusted strings into the DOM.
-function escapeHtml(str) {
-  const div = document.createElement('div');
-  div.appendChild(document.createTextNode(String(str)));
-  return div.innerHTML;
-}
-
 // ── Status Bar Helpers ──
 function setStatus(text, state = 'ready') {
   const indicator = document.getElementById('statusBarIndicator');
@@ -209,12 +201,9 @@ async function goToStep2() {
 }
 
 function isValidYoutubeUrl(url) {
-  const patterns = [
-    /^https?:\/\/(www\.)?youtube\.com\/watch\?v=[\w-]+/,
-    /^https?:\/\/youtu\.be\/[\w-]+/,
-    /^https?:\/\/(www\.)?youtube\.com\/shorts\/[\w-]+/
-  ];
-  return patterns.some(p => p.test(url));
+  // Accepts watch, shorts, youtu.be, mobile m., with optional query params after 11-char video ID
+  const pattern = /^https?:\/\/(www\.|m\.)?(youtube\.com\/(watch\?v=|shorts\/)[\w-]{11}|youtu\.be\/[\w-]{11})(?:[?&][\w=&.%-]*)?$/;
+  return pattern.test(url);
 }
 
 // Processing
@@ -312,7 +301,28 @@ function populateSpeakerList() {
 
     const icon = document.createElement('div');
     icon.className = 'speaker-icon';
-    icon.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="19" x2="12" y2="22"/></svg>';
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', '14');
+    svg.setAttribute('height', '14');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    const svgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    svgRect.setAttribute('x', '9'); svgRect.setAttribute('y', '2');
+    svgRect.setAttribute('width', '6'); svgRect.setAttribute('height', '11');
+    svgRect.setAttribute('rx', '3');
+    const svgPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    svgPath.setAttribute('d', 'M5 10a7 7 0 0 0 14 0');
+    const svgLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    svgLine.setAttribute('x1', '12'); svgLine.setAttribute('y1', '19');
+    svgLine.setAttribute('x2', '12'); svgLine.setAttribute('y2', '22');
+    svg.appendChild(svgRect);
+    svg.appendChild(svgPath);
+    svg.appendChild(svgLine);
+    icon.appendChild(svg);
 
     const info = document.createElement('div');
     info.className = 'speaker-info';
@@ -434,7 +444,25 @@ function showComplete(result) {
 
     const iconEl = document.createElement('div');
     iconEl.className = 'output-file-icon';
-    iconEl.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+    const svg2 = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg2.setAttribute('width', '14');
+    svg2.setAttribute('height', '14');
+    svg2.setAttribute('viewBox', '0 0 24 24');
+    svg2.setAttribute('fill', 'none');
+    svg2.setAttribute('stroke', 'currentColor');
+    svg2.setAttribute('stroke-width', '2');
+    svg2.setAttribute('stroke-linecap', 'round');
+    svg2.setAttribute('stroke-linejoin', 'round');
+    const svgPath2 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    svgPath2.setAttribute('d', 'M9 18V5l12-2v13');
+    const svgCircle1 = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    svgCircle1.setAttribute('cx', '6'); svgCircle1.setAttribute('cy', '18'); svgCircle1.setAttribute('r', '3');
+    const svgCircle2 = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    svgCircle2.setAttribute('cx', '18'); svgCircle2.setAttribute('cy', '16'); svgCircle2.setAttribute('r', '3');
+    svg2.appendChild(svgPath2);
+    svg2.appendChild(svgCircle1);
+    svg2.appendChild(svgCircle2);
+    iconEl.appendChild(svg2);
 
     const infoEl = document.createElement('div');
     infoEl.className = 'output-file-info';

@@ -36,7 +36,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: false, // Required for preload.js to use require() in Electron 41+
       // NEVER set experimentalFeatures: true — breaks contextBridge IPC on Linux
     },
     autoHideMenuBar: true,
@@ -49,6 +49,16 @@ function createWindow() {
   mainWindow.setMenu(null);
 
   mainWindow.loadFile('index.html');
+
+  // Prevent navigation away from app origin
+  mainWindow.webContents.on('will-navigate', (event) => {
+    event.preventDefault();
+  });
+
+  // Prevent new window creation (e.g. target="_blank")
+  mainWindow.webContents.setWindowOpenHandler(() => {
+    return { action: 'deny' };
+  });
 
   // Show when ready to prevent white flash
   mainWindow.once('ready-to-show', () => {
@@ -123,13 +133,26 @@ ipcMain.handle('dialog:openFolder', async () => {
 
 // Run diarization
 ipcMain.handle('process:diarize', async (event, audioPath, numSpeakers) => {
+  // Validate inputs at IPC boundary
+  if (typeof audioPath !== 'string' || !audioPath.trim()) {
+    throw new Error('Invalid audio path');
+  }
+  const resolvedAudioPath = path.resolve(audioPath);
+  if (!fs.existsSync(resolvedAudioPath) || !fs.statSync(resolvedAudioPath).isFile()) {
+    throw new Error(`Audio file not found: ${resolvedAudioPath}`);
+  }
+  const speakers = Number(numSpeakers);
+  if (!Number.isInteger(speakers) || speakers < 1 || speakers > 20) {
+    throw new Error('numSpeakers must be an integer between 1 and 20');
+  }
+
   return new Promise((resolve, reject) => {
     const pythonScript = path.join(SCRIPTS_PATH, 'diarize.py');
 
     // Check if Python environment exists
     const pythonCmd = fs.existsSync(PYTHON_PATH) ? PYTHON_PATH : 'python3';
 
-    const proc = spawn(pythonCmd, [pythonScript, audioPath, numSpeakers.toString()]);
+    const proc = spawn(pythonCmd, [pythonScript, resolvedAudioPath, speakers.toString()]);
 
     let stdout = '';
     let stderr = '';
@@ -171,6 +194,21 @@ ipcMain.handle('process:diarize', async (event, audioPath, numSpeakers) => {
 
 // Run extraction
 ipcMain.handle('process:extract', async (event, audioPath, segments, speakers, outputDir) => {
+  // Validate inputs at IPC boundary
+  if (typeof audioPath !== 'string' || !audioPath.trim()) {
+    throw new Error('Invalid audio path');
+  }
+  const resolvedAudioPath = path.resolve(audioPath);
+  if (!fs.existsSync(resolvedAudioPath) || !fs.statSync(resolvedAudioPath).isFile()) {
+    throw new Error(`Audio file not found: ${resolvedAudioPath}`);
+  }
+  if (!Array.isArray(segments) || !Array.isArray(speakers)) {
+    throw new Error('segments and speakers must be arrays');
+  }
+  if (typeof outputDir !== 'string' || !outputDir.trim()) {
+    throw new Error('Invalid output directory');
+  }
+
   return new Promise((resolve, reject) => {
     const pythonScript = path.join(SCRIPTS_PATH, 'extract.py');
     const pythonCmd = fs.existsSync(PYTHON_PATH) ? PYTHON_PATH : 'python3';
@@ -178,10 +216,10 @@ ipcMain.handle('process:extract', async (event, audioPath, segments, speakers, o
     // Pass data as JSON argument
     const args = [
       pythonScript,
-      audioPath,
+      resolvedAudioPath,
       JSON.stringify(segments),
       JSON.stringify(speakers),
-      outputDir
+      path.resolve(outputDir)
     ];
 
     const proc = spawn(pythonCmd, args);
@@ -224,6 +262,15 @@ ipcMain.handle('process:extract', async (event, audioPath, segments, speakers, o
 
 // Download YouTube audio
 ipcMain.handle('process:downloadYoutube', async (event, url, outputDir) => {
+  // Validate URL at IPC boundary — accepts youtube.com/watch?v=, /shorts/, youtu.be/, with optional query params
+  const ytPattern = /^https?:\/\/(www\.|m\.)?(youtube\.com\/(watch\?v=|shorts\/)[\w-]{11}|youtu\.be\/[\w-]{11})(?:[?&][\w=&.%-]*)?$/;
+  if (typeof url !== 'string' || !ytPattern.test(url)) {
+    throw new Error('Invalid YouTube URL');
+  }
+  if (typeof outputDir !== 'string' || !outputDir.trim()) {
+    throw new Error('Invalid output directory');
+  }
+
   return new Promise((resolve, reject) => {
     const pythonScript = path.join(SCRIPTS_PATH, 'youtube_download.py');
     const pythonCmd = fs.existsSync(PYTHON_PATH) ? PYTHON_PATH : 'python3';
@@ -280,10 +327,20 @@ ipcMain.handle('shell:openExternal', async (event, url) => {
   await shell.openExternal(url);
 });
 
-// Open folder in file manager — validate path exists before opening
+// Open folder in file manager — validate path exists and restrict to safe locations
 ipcMain.handle('shell:openFolder', async (event, folderPath) => {
+  if (typeof folderPath !== 'string' || !folderPath.trim()) {
+    throw new Error('Invalid folder path');
+  }
   // Resolve to absolute and verify it's an accessible directory
   const resolved = path.resolve(folderPath);
+
+  // Block system-critical directories from being opened
+  const blockedPrefixes = ['/etc', '/proc', '/sys', '/boot', '/root', '/var'];
+  if (blockedPrefixes.some(p => resolved.startsWith(p + '/') || resolved === p)) {
+    throw new Error(`Access denied: cannot open system directory`);
+  }
+
   if (!fs.existsSync(resolved)) {
     throw new Error(`Folder not found: ${resolved}`);
   }

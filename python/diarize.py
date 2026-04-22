@@ -5,6 +5,7 @@ import sys
 import json
 import os
 
+
 def main():
     if len(sys.argv) < 3:
         print(json.dumps({"error": "Usage: diarize.py <audio_path> <num_speakers>"}))
@@ -37,40 +38,33 @@ def main():
         from simple_diarizer.diarizer import Diarizer
 
         print("Initializing diarizer...", flush=True)
-        diar = Diarizer(embed_model='xvec', cluster_method='sc')
+        diar = Diarizer(embed_model="xvec", cluster_method="sc")
 
         print(f"Running diarization on: {os.path.basename(audio_path)}", flush=True)
         print(f"Looking for {num_speakers} speakers...", flush=True)
 
-        segments = diar.diarize(
-            audio_path,
-            num_speakers=num_speakers,
-            threshold=0.5
-        )
+        segments = diar.diarize(audio_path, num_speakers=num_speakers, threshold=0.5)
 
         print(f"Found {len(segments)} segments", flush=True)
 
         # Calculate speaker statistics
         speaker_stats = {}
         for seg in segments:
-            speaker = seg['label']
-            duration = seg['end'] - seg['start']
+            speaker = seg["label"]
+            duration = seg["end"] - seg["start"]
 
             if speaker not in speaker_stats:
-                speaker_stats[speaker] = {
-                    'count': 0,
-                    'total_duration': 0.0
-                }
+                speaker_stats[speaker] = {"count": 0, "total_duration": 0.0}
 
-            speaker_stats[speaker]['count'] += 1
-            speaker_stats[speaker]['total_duration'] += duration
+            speaker_stats[speaker]["count"] += 1
+            speaker_stats[speaker]["total_duration"] += duration
 
         # Convert segments to serializable format
         segments_json = [
             {
-                'start': float(s['start']),
-                'end': float(s['end']),
-                'label': int(s['label'])
+                "start": float(s["start"]),
+                "end": float(s["end"]),
+                "label": int(s["label"]),
             }
             for s in segments
         ]
@@ -82,13 +76,17 @@ def main():
             "segments": segments_json,
             "stats": stats_json,
             "num_segments": len(segments),
-            "num_speakers": len(speaker_stats)
+            "num_speakers": len(speaker_stats),
         }
 
         print(json.dumps(result))
 
     except ImportError as e:
-        print(json.dumps({"error": f"Missing dependency: {e}. Run: pip install simple-diarizer"}))
+        print(
+            json.dumps(
+                {"error": f"Missing dependency: {e}. Run: pip install simple-diarizer"}
+            )
+        )
         sys.exit(1)
     except Exception as e:
         print(json.dumps({"error": str(e)}))

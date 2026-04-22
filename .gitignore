@@ -54,6 +54,10 @@ desktop.ini
 .classpath
 .settings/
 
+# Claude Code harness state
+.claude/
+.ruff_cache/
+
 # Logs
 logs/
 *.log
