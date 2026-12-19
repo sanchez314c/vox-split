@@ -107,3 +107,4 @@ pnpm-lock.yaml
 !icon.png
 !resources/**/*.png
 !resources/**/*.ico
+!.env.example
