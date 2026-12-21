@@ -108,3 +108,8 @@ pnpm-lock.yaml
 !resources/**/*.png
 !resources/**/*.ico
 !.env.example
+
+# Local archives, state, and secrets
+*.db-wal
+*.db-shm
+*.sqlite3-journal
